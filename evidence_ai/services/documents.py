@@ -88,6 +88,21 @@ class DocumentService:
             if match is not None:
                 logger.info("Skipping duplicate document upload; existing_id=%s", match.id)
                 return match
+        failed_lookup = getattr(self.database, "get_failed_document_by_sha256", None)
+        if failed_lookup is not None:
+            failed_match = failed_lookup(fingerprint)
+            if failed_match is not None:
+                # Re-uploading identical content retries a failed ingest without
+                # accumulating failed records or leaving partial index entries.
+                try:
+                    self._upload_path(failed_match.id).unlink(missing_ok=True)
+                    if self.database.delete_document(failed_match.id):
+                        with self.vector_index.locked():
+                            self.vector_index.rebuild(self.database.list_vectors())
+                    logger.info("Retrying failed document ingest; prior_id=%s", failed_match.id)
+                except OSError:
+                    logger.exception("Could not clean up failed upload before retry")
+                    raise StorageError("Could not prepare the failed upload for retry.")
         document_id = str(uuid4())
         started = time.monotonic()
         now = datetime.now(timezone.utc)
@@ -418,7 +433,16 @@ class DocumentService:
                 results.append(BatchIngestionResult(filename=filename, document=document))
             except Exception as exc:
                 logger.exception("Batch ingestion failed for %s", filename)
-                results.append(BatchIngestionResult(filename=filename, error=str(exc)))
+                results.append(
+                    BatchIngestionResult(
+                        filename=filename,
+                        error=(
+                            str(exc)
+                            if isinstance(exc, EvidenceAIError)
+                            else "Processing failed. Check application logs for details."
+                        ),
+                    )
+                )
         return results
 
     def _extract(self, content: bytes) -> ExtractionResult:
@@ -469,7 +493,13 @@ class DocumentService:
                 document_id,
                 current_stage,
                 ProcessingStepStatus.FAILED,
-                {"error": str(error)[:500]},
+                {
+                    "error": (
+                        str(error)[:500]
+                        if isinstance(error, EvidenceAIError)
+                        else "Processing failed. See application logs for diagnostics."
+                    )
+                },
                 callback,
             )
             steps = self.database.get_processing_steps(document_id)

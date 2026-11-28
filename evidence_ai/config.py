@@ -1,8 +1,9 @@
 import os
+from typing import Literal
 from pathlib import Path
 
 from dotenv import load_dotenv
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 
 
 class Settings(BaseModel):
@@ -12,12 +13,20 @@ class Settings(BaseModel):
     max_upload_size_mb: int = Field(default=50, ge=1, le=2048)
     max_pdf_pages: int = Field(default=500, ge=1, le=10000)
     max_pdf_embedded_files: int = Field(default=0, ge=0, le=100)
+    max_pdf_page_area_points: float = Field(default=5000000, gt=0, le=100000000)
     model_timeout_seconds: float = Field(default=120, gt=0, le=3600)
     model_max_retries: int = Field(default=2, ge=0, le=5)
     model_retry_backoff_seconds: float = Field(default=0.25, ge=0, le=30)
     ocr_timeout_seconds: float = Field(default=30, gt=0, le=600)
     ocr_enabled: bool = False
     ocr_language: str = "eng"
+    generation_provider: Literal["local", "openai_compatible"] = "local"
+    embedding_provider: Literal["local", "openai_compatible"] = "local"
+    generation_api_key: SecretStr | None = None
+    api_access_token: SecretStr | None = Field(default=None, min_length=32)
+    generation_base_url: str | None = None
+    generation_model_api: str = "gpt-4.1-mini"
+    embedding_model_api: str = "text-embedding-3-small"
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     generation_model: str = "google/flan-t5-base"
     chunk_size: int = Field(default=1200, ge=200, le=10000)
@@ -37,6 +46,13 @@ class Settings(BaseModel):
     def validate_chunk_overlap(self) -> "Settings":
         if self.chunk_overlap >= self.chunk_size:
             raise ValueError("chunk_overlap must be smaller than chunk_size")
+        if (
+            self.generation_provider == "openai_compatible"
+            or self.embedding_provider == "openai_compatible"
+        ) and not self.generation_api_key:
+            raise ValueError(
+                "EVIDENCE_AI_GENERATION_API_KEY is required for the configured hosted provider."
+            )
         return self
 
     @property

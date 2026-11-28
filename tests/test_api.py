@@ -106,6 +106,34 @@ class FakeEvaluation:
 
 
 class ApiTests(unittest.TestCase):
+    def test_configured_api_token_protects_routes_but_not_health(self):
+        class EmptyDocuments:
+            @staticmethod
+            def list_documents():
+                return []
+
+        settings = Settings(api_access_token="test-access-token-that-is-not-a-real-secret")
+        services = SimpleNamespace(
+            settings=settings,
+            database=FakeDatabase(),
+            documents=EmptyDocuments(),
+        )
+        client = TestClient(create_app(services))
+
+        health = client.get("/health")
+        unauthorized = client.get("/documents")
+        authorized = client.get(
+            "/documents",
+            headers={"Authorization": "Bearer test-access-token-that-is-not-a-real-secret"},
+        )
+        docs = client.get("/docs")
+
+        self.assertEqual(health.status_code, 200)
+        self.assertEqual(unauthorized.status_code, 401)
+        self.assertEqual(authorized.status_code, 200)
+        self.assertEqual(authorized.json(), [])
+        self.assertEqual(docs.status_code, 401)
+
     def test_storage_errors_hide_internal_paths_from_api_responses(self):
         class BrokenDocuments:
             def get_stored_pdf(self, _document_id):

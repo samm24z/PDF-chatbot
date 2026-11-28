@@ -100,6 +100,7 @@ class TextChunker:
         previous_unit = None
         for index, unit in enumerate(units):
             similarity = similarity_scores[index - 1] if index else 1.0
+            page_changed = bool(current and unit["page"] != current[-1]["page"])
             section_changed = bool(
                 current
                 and unit["section"]
@@ -113,7 +114,7 @@ class TextChunker:
                 and not unit["is_heading"]
                 and not previous_unit["is_heading"]
             )
-            if section_changed or semantic_boundary:
+            if page_changed or section_changed or semantic_boundary:
                 append_chunk()
 
             parts = self._split_long_unit(unit, token_budget)

@@ -206,8 +206,11 @@ class DocumentUnderstandingTests(unittest.TestCase):
             ],
             filename="report.pdf",
         )
-        self.assertEqual(len(spanning), 1)
-        self.assertEqual((spanning[0].page_start, spanning[0].page_end), (1, 2))
+        self.assertEqual(len(spanning), 2)
+        self.assertEqual(
+            [(chunk.page_start, chunk.page_end) for chunk in spanning],
+            [(1, 1), (2, 2)],
+        )
 
 
 class EvidenceComponentTests(unittest.TestCase):

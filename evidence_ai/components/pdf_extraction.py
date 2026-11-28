@@ -14,12 +14,14 @@ class PyMuPDFExtractor:
         ocr_min_text_chars: int = 60,
         max_pages: int = 500,
         max_embedded_files: int = 0,
+        max_page_area_points: float = 5000000,
     ) -> None:
         self.ocr = ocr
         self.ocr_enabled = ocr_enabled
         self.ocr_min_text_chars = ocr_min_text_chars
         self.max_pages = max_pages
         self.max_embedded_files = max_embedded_files
+        self.max_page_area_points = max_page_area_points
 
     def extract(self, content: bytes) -> list[ExtractedPage]:
         return self.extract_document(content).pages
@@ -51,6 +53,16 @@ class PyMuPDFExtractor:
                 scanned_page_count = 0
                 ocr_page_count = 0
                 for page_number, page in enumerate(document, start=1):
+                    rect = getattr(page, "rect", None)
+                    page_area = (
+                        max(0, rect.width) * max(0, rect.height)
+                        if rect is not None
+                        else 0
+                    )
+                    if page_area > self.max_page_area_points:
+                        raise DocumentProcessingError(
+                            "PDF page dimensions exceed the processing limit."
+                        )
                     page_result, scanned, ocr_used = self._extract_page(page, page_number)
                     pages.append(page_result)
                     scanned_page_count += int(scanned)
@@ -159,7 +171,7 @@ class PyMuPDFExtractor:
                         "OCR failed for page %s: %s", page_number, exc, exc_info=True
                     )
                     ocr_status = "failed"
-                    page_metadata["ocr_error"] = str(exc)[:500]
+                    page_metadata["ocr_error"] = "OCR failed for this page."
 
         page_metadata["raw_char_count"] = len(text.strip())
         page_metadata["extracted_char_count"] = len(extracted_text)
@@ -216,4 +228,4 @@ class PyMuPDFExtractor:
             return tables, None
         except Exception as exc:
             logger.debug("Could not extract PDF table: %s", exc, exc_info=True)
-            return [], str(exc)[:500]
+            return [], "Table extraction failed for this page."

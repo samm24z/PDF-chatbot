@@ -59,7 +59,7 @@ def main() -> None:
         saved_answers = services.conversations.list_saved_answers()
     except (EvidenceAIError, OSError, sqlite3.Error, ValueError) as exc:
         logger.exception("Could not initialize EVIDENCE AI")
-        st.error(f"Could not initialize the application: {exc}")
+        st.error("Could not initialize EVIDENCE AI. Check application logs for details.")
         st.stop()
 
     _initialize_state(documents)
@@ -428,7 +428,7 @@ def _render_evaluation_dashboard(services, ready_documents) -> None:
                 )
                 dataset_source = "Included example dataset"
         except (OSError, ValueError) as exc:
-            st.error(f"Could not load the evaluation dataset: {exc}")
+            st.error("Could not load the evaluation dataset. Check the file format and retry.")
             return
 
         st.caption(
@@ -492,7 +492,7 @@ def _render_evaluation_dashboard(services, ready_documents) -> None:
                 st.rerun()
             except (EvidenceAIError, OSError, sqlite3.Error, ValueError) as exc:
                 logger.exception("RAG evaluation run failed")
-                st.error(f"Evaluation failed: {exc}")
+                st.error("Evaluation failed. Check application logs for details.")
 
         runs = services.evaluation.list_runs()
         current_run_id = st.session_state.get("evaluation_run_id")
@@ -669,7 +669,7 @@ def _render_evaluation_dashboard(services, ready_documents) -> None:
                     use_container_width=True,
                 )
             except ValueError as exc:
-                st.error(f"Could not compare evaluation runs: {exc}")
+                st.error("Could not compare evaluation runs. Check application logs for details.")
 
 
 def _format_evaluation_score(value: float | None) -> str:
@@ -789,6 +789,7 @@ def _render_workspace(
                     st.markdown(
                         _answer_with_links(message.content, message_citations)
                     )
+                    _render_evidence_trail(message.mode_payload.get("evidence_trail"))
                     _render_mode_output(message, message_citations, services)
                     grounding = st.session_state.grounding_by_message.get(message.id)
                     if grounding:
@@ -906,7 +907,7 @@ def _render_upload_controls(services, key_prefix: str) -> None:
                     )
                 except (EvidenceAIError, OSError, sqlite3.Error, ValueError) as exc:
                     logger.exception("Could not process uploaded file %s", uploaded_file.name)
-                    detail.error(f"{uploaded_file.name}: {exc}")
+                    detail.error("This PDF could not be processed. Check the file and retry.")
             st.session_state.upload_epoch += 1
             st.rerun()
 
@@ -922,6 +923,65 @@ def _mode_placeholder(mode: ResearchMode) -> str:
         ResearchMode.DATA_EXTRACTION: "What dates, names, requirements, or amounts should I extract?",
     }
     return prompts[mode]
+
+
+def _render_evidence_trail(raw_trail: dict | None) -> None:
+    if not raw_trail or not raw_trail.get("stages"):
+        return
+    stages = raw_trail["stages"]
+    labels = [stage.get("title", "Stage") for stage in stages]
+    flow = "<div class='evidence-trail-flow'>" + "<span class='trail-node'>" + "</span><span class='trail-arrow'>›</span><span class='trail-node'>".join(
+        escape(label) for label in labels
+    ) + "</span></div>"
+    st.markdown(
+        "<div class='evidence-trail-heading'><div><div class='eyebrow'>TRANSPARENT PROCESS TRACE</div>"
+        "<div class='evidence-trail-title'>Evidence Trail</div></div>"
+        "<div class='evidence-trail-note'>Processing steps and supporting evidence · no private reasoning</div></div>"
+        + flow,
+        unsafe_allow_html=True,
+    )
+    evidence_by_source = {
+        item.get("source_id"): item
+        for stage in stages
+        if stage.get("id") == "evidence"
+        for item in stage.get("items", [])
+        if item.get("source_id")
+    }
+    for index, stage in enumerate(stages, start=1):
+        status = stage.get("status", "not_found").replace("_", " ")
+        with st.expander(
+            f"{index:02d}  {stage.get('title', 'Stage')}  ·  {status.title()}",
+            expanded=False,
+        ):
+            st.caption(stage.get("summary", ""))
+            items = stage.get("items", [])
+            if not items:
+                st.info("This step produced no matching items.")
+            for item_index, item in enumerate(items):
+                title = item.get("title") or "Evidence item"
+                st.markdown(f"**{escape(str(title))}**")
+                detail = item.get("detail")
+                if detail:
+                    st.text(str(detail))
+                excerpt = item.get("excerpt")
+                if excerpt:
+                    st.markdown("**Source passage**")
+                    st.text(str(excerpt))
+                related_ids = item.get("related_source_ids", [])
+                if related_ids:
+                    st.caption("Linked validated sources: " + ", ".join(related_ids))
+                source_id = item.get("source_id")
+                related = [source_id] if source_id else related_ids
+                for related_id in related:
+                    source = item if source_id else evidence_by_source.get(related_id, {})
+                    document_id = source.get("document_id")
+                    page = source.get("page_start") or source.get("page_number")
+                    if document_id and page:
+                        st.link_button(
+                            f"Open {escape(str(source.get('filename') or related_id))} · page {page}",
+                            f"http://127.0.0.1:8000/documents/{document_id}/file#page={page}",
+                            key=f"trail-source-{index}-{item_index}-{related_id}",
+                        )
 
 
 def _render_mode_output(message, citations, services) -> None:
@@ -992,7 +1052,7 @@ def _render_mode_output(message, citations, services) -> None:
                 )
             except (EvidenceAIError, OSError, ValueError, RuntimeError) as exc:
                 logger.exception("Could not export executive brief to PDF")
-                st.error(f"Could not create the PDF export: {exc}")
+                st.error("Could not create the PDF export. Check application logs for details.")
         pdf_data = st.session_state.get(f"brief-pdf-{message.id}")
         if pdf_data:
             st.download_button(
@@ -1058,7 +1118,7 @@ def _render_study_pack(message, raw_pack, citations, services) -> None:
                 st.rerun()
             except (EvidenceAIError, OSError, sqlite3.Error, ValueError) as exc:
                 logger.exception("Could not save quiz attempt")
-                st.error(f"Could not save the quiz attempt: {exc}")
+                st.error("Could not save the quiz attempt. Check the selected answer and retry.")
         attempt = attempts.get(question["id"])
         if attempt:
             if attempt["is_correct"]:
@@ -1211,7 +1271,7 @@ def _render_consistency_dashboard(services, selected_documents) -> None:
                 RuntimeError,
             ) as exc:
                 logger.exception("Document consistency analysis failed")
-                st.error(f"Could not analyze document consistency: {exc}")
+                st.error("Could not analyze document consistency. Check application logs for details.")
 
         result = st.session_state.get("consistency_result")
         result_document_ids = st.session_state.get(
@@ -1716,7 +1776,7 @@ def _submit_question(
         st.rerun()
     except (EvidenceAIError, OSError, sqlite3.Error, ValueError, RuntimeError) as exc:
         logger.exception("Question answering failed")
-        st.error(f"Could not answer the question: {exc}")
+        st.error("Could not answer the question. Check the selected documents and retry.")
 
 
 def _regenerate_answer(services, message_id: str) -> None:
@@ -1743,7 +1803,7 @@ def _regenerate_answer(services, message_id: str) -> None:
         _store_grounding(services, response)
     except (EvidenceAIError, OSError, sqlite3.Error, ValueError, RuntimeError) as exc:
         logger.exception("Could not regenerate answer %s", message_id)
-        st.error(f"Could not regenerate the answer: {exc}")
+        st.error("Could not regenerate the answer. Check application logs for details.")
 
 
 def _store_grounding(services, response) -> None:
@@ -1810,7 +1870,7 @@ def _render_comparison(services, ready_documents) -> None:
             st.rerun()
         except (EvidenceAIError, OSError, sqlite3.Error, ValueError, RuntimeError) as exc:
             logger.exception("Document comparison failed")
-            st.error(f"Could not compare the documents: {exc}")
+            st.error("Could not compare the documents. Check application logs for details.")
 
 
 def _recent_insights(services, conversations):

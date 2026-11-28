@@ -194,9 +194,11 @@ reviewed against the displayed page excerpts.
 3. Context assembly assigns stable `[S#]` markers and includes validated
    filename, page range, and section metadata within a configured character
    budget. Citation records are stored separately from answer text.
-4. The local Hugging Face text-to-text generator receives the current question,
-   optional follow-up context, and retrieved passages. The prompt treats
-   document text as untrusted and requires citations for factual claims.
+4. The configured generator receives the current question, optional follow-up
+   context, and retrieved passages. Local generation uses Hugging Face; hosted
+   generation uses an OpenAI-compatible chat-completions API. Hosted prompts
+   send application rules in the system role and document/query data separately
+   as untrusted user content.
 5. Claim-level validation checks that each substantive claim has a known marker
    and sufficient lexical overlap with its cited passage. Uncited, unsupported,
    invalidly cited, or empty-evidence answers return exactly:
@@ -207,6 +209,18 @@ reviewed against the displayed page excerpts.
 The grounding check is deliberately described as a **heuristic**, not a
 guarantee against hallucinations. Replace it with a calibrated entailment or
 claim-verification evaluator before making high-stakes claims.
+
+## Evidence Trail
+
+Each new chat or research-mode response stores an Evidence Trail in the
+assistant message payload. Its stages are built from the query-understanding
+result, passages admitted to the answer context, returned citations, and the
+workflow's grounding status. The relationship view links answer lines carrying
+validated `[S#]` markers to those sources. In Data Extraction mode, the trace
+describes the local pattern scan and its source mapping rather than claiming a
+model synthesis step. The Streamlit interface renders each stage as an
+expandable inspection panel with excerpts and page links. It exposes observable
+processing outputs and does not persist or display private chain-of-thought.
 
 ## Research modes
 
@@ -340,43 +354,25 @@ excerpts, page links, metadata, entities, and topics. Copy, feedback, and
 follow-up controls are presentation concerns; answer generation and evidence
 validation remain in the service layer. Saved answers are persisted in SQLite.
 
-The current local text-generation provider is synchronous, so the UI shows
-processing status rather than simulated token streaming. Streamlit's uploader
-buffers files before backend validation; configure the Streamlit upload limit
-alongside `EVIDENCE_AI_MAX_UPLOAD_SIZE_MB` for deployments. The checked-in
+Both local and hosted generation are synchronous, so the UI shows processing
+status rather than simulated token streaming. Streamlit's uploader buffers
+files before backend validation; configure the Streamlit upload limit alongside
+`EVIDENCE_AI_MAX_UPLOAD_SIZE_MB` for deployments. The checked-in
 `.streamlit/config.toml` sets the Streamlit limit to 50 MB to match the default
 backend limit.
 
 ## Configuration
 
-Settings are read from `EVIDENCE_AI_*` environment variables, with `.env`
-support for local development:
-
-| Variable | Default | Description |
-| --- | --- | --- |
-| `EVIDENCE_AI_DATA_DIR` | `data` | SQLite database, PDF uploads, and logs root |
-| `EVIDENCE_AI_MAX_UPLOAD_SIZE_MB` | `50` | Maximum accepted PDF size |
-| `EVIDENCE_AI_OCR_ENABLED` | `false` | Use OCR for pages with little/no extracted text |
-| `EVIDENCE_AI_OCR_LANGUAGE` | `eng` | Tesseract language code |
-| `EVIDENCE_AI_EMBEDDING_MODEL` | `sentence-transformers/all-MiniLM-L6-v2` | Local embedding model |
-| `EVIDENCE_AI_GENERATION_MODEL` | `google/flan-t5-base` | Local text-to-text generation model |
-| `EVIDENCE_AI_CHUNK_SIZE` | `1200` | Character and estimated-token budget used by semantic chunking |
-| `EVIDENCE_AI_CHUNK_OVERLAP` | `200` | Overlap used when an individual paragraph must be split |
-| `EVIDENCE_AI_RETRIEVAL_TOP_K` | `5` | Number of final retrieved chunks |
-| `EVIDENCE_AI_RETRIEVAL_CANDIDATE_MULTIPLIER` | `4` | Candidate pool multiplier before final top-K selection |
-| `EVIDENCE_AI_RETRIEVAL_SIMILARITY_THRESHOLD` | `0.15` | Minimum cosine score for FAISS hits; keyword hits are unaffected |
-| `EVIDENCE_AI_RETRIEVAL_RRF_CONSTANT` | `60` | Reciprocal-rank fusion constant |
-| `EVIDENCE_AI_RETRIEVAL_SEMANTIC_ENABLED` | `true` | Enable FAISS retrieval |
-| `EVIDENCE_AI_RETRIEVAL_KEYWORD_ENABLED` | `true` | Enable FTS5 retrieval |
-| `EVIDENCE_AI_RETRIEVAL_RERANKING_ENABLED` | `true` | Enable local lexical reranking |
-| `EVIDENCE_AI_EVIDENCE_MINIMUM_RELEVANCE` | `0.12` | Minimum relevance used when selecting evidence |
-| `EVIDENCE_AI_GROUNDING_MINIMUM_OVERLAP` | `0.2` | Minimum lexical overlap for cited claim validation |
-| `EVIDENCE_AI_CONTEXT_MAX_CHARS` | `12000` | Approximate generation context budget |
-
-No API key is required. Hugging Face model weights download on first use; set
-the standard Hugging Face cache environment variables if a custom cache
-location is needed. OCR additionally requires the Tesseract executable installed
-on the host.
+Settings are read from `EVIDENCE_AI_*` environment variables; `.env` is loaded
+for local development without overriding environment-injected values. See the
+[README environment-variable reference](../README.md#environment-variables) for
+the full list. Local generation and embeddings are the default and need no
+provider key. Install `requirements-local.txt` for local model inference. Hosted
+providers use `EVIDENCE_AI_GENERATION_PROVIDER` and
+`EVIDENCE_AI_EMBEDDING_PROVIDER` set to `openai_compatible`, a secret
+`EVIDENCE_AI_GENERATION_API_KEY`, and optional `EVIDENCE_AI_GENERATION_BASE_URL`
+for compatible services. OCR additionally requires the Tesseract executable
+installed on the host.
 
 ## Interfaces
 
@@ -412,15 +408,19 @@ directory.
 - Local uploads are stored under the data directory using generated UUID names;
   original filenames are metadata only. The data directory contains sensitive
   document text and is not encrypted.
-- The default API binds to loopback and has no authentication or tenant
-  isolation. Do not bind it to a public interface without adding authentication,
-  authorization, rate limits, and per-user data scoping.
-- PDF signatures and configured byte size are checked, but page-count,
-  decompression, CPU-time, and memory limits are not yet enforced. Streamlit can
-  buffer an upload before service validation; configure its `server.maxUploadSize`
-  setting as an additional limit when deploying.
-- Prompt injection remains possible in retrieved documents. The prompt labels
-  document text as untrusted, but this is not a security boundary.
+- The local API entry point binds to loopback. Setting
+  `EVIDENCE_AI_API_ACCESS_TOKEN` to a value of at least 32 characters protects
+  every route except `/health` and disables interactive API documentation. This
+  is a shared token, not per-user authorization or tenant isolation.
+- Upload byte size, page count, embedded-file count, and page area are bounded.
+  The native PDF parser is not sandboxed, so these checks cannot guarantee
+  protection from every malformed file or parser vulnerability. Streamlit can
+  buffer an upload before service validation; its own upload limit is an
+  additional boundary.
+- Retrieved documents are serialized as untrusted data, separated from trusted
+  application instructions, and checked by citation/grounding heuristics.
+  Prompt defenses reduce risk but are not a guarantee against every adversarial
+  document.
 - Document classification and metadata extraction are rule-based heuristics;
   document type and inferred metadata can be uncertain. Semantic chunking uses
   local paragraph embeddings, but the token budget is only an estimate.
@@ -430,8 +430,12 @@ directory.
 - FAISS is rebuilt in memory from SQLite vectors when the service container
   starts. Very large collections will need incremental indexing, background
   jobs, and a managed/vector database backend.
-- The local FLAN-T5 model runs on CPU by default and may be slow or memory
-  intensive. No cloud provider or paid inference service is configured.
+- Local FLAN-T5 generation and Sentence Transformers embeddings run on CPU by
+  default and may be slow or memory intensive. The OpenAI-compatible adapter is
+  optional and may incur provider charges.
+- The Render Blueprint runs a single API instance with a persistent disk.
+  SQLite, uploaded files, and in-memory FAISS are not configured for horizontal
+  scaling or multi-tenant production. The Blueprint does not deploy Streamlit.
 - Schema evolution currently uses additive `PRAGMA table_info` checks and
   `ALTER TABLE` statements. Adopt a versioned migration system before complex
   production schema changes.

@@ -249,7 +249,7 @@ class EvaluationService:
             return self._failed_case(
                 case,
                 elapsed,
-                f"Retrieval failed: {exc}",
+                "Retrieval failed. Check application logs for details.",
             )
         retrieval_latency = (perf_counter() - retrieval_started) * 1000
         retrieval_values = retrieval_metrics(
@@ -316,7 +316,7 @@ class EvaluationService:
             except (EvidenceAIError, RuntimeError, ValueError, OSError) as exc:
                 elapsed_generation = (perf_counter() - generation_started) * 1000
                 response_latency += elapsed_generation
-                generation_error = f"Answer generation failed: {exc}"
+                generation_error = "Answer generation failed. Check application logs for details."
                 logger.exception("Evaluation generation failed for case %s", case.id)
 
         metrics = EvaluationMetrics(

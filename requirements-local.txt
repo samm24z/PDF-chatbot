@@ -1,0 +1,6 @@
+# Optional local inference dependencies. Install with requirements.txt when
+# running without a hosted OpenAI-compatible provider.
+-r requirements.txt
+sentence-transformers>=2.7
+transformers>=4.40,<6
+torch>=2.2

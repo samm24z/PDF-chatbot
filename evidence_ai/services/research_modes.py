@@ -179,6 +179,15 @@ class ResearchModeService:
         else:
             raise ValueError(f"Unsupported research mode: {request.mode.value}")
 
+        evidence_trail = self.chat.evidence_trail_builder.build(
+            request.question,
+            understanding,
+            sources,
+            answer,
+            mode=request.mode.value,
+            search_details=extras.get("trail_operations", []),
+        )
+
         payload = {
             "research_steps": [
                 step.model_dump(mode="json")
@@ -196,6 +205,7 @@ class ResearchModeService:
                 item.model_dump(mode="json")
                 for item in extras.get("extracted_items", [])
             ],
+            "evidence_trail": evidence_trail.model_dump(mode="json"),
         }
         assistant_message = self.conversations.add_message(
             conversation_id,
@@ -220,6 +230,7 @@ class ResearchModeService:
             missing_questions=extras.get("missing_questions", []),
             study_pack=extras.get("study_pack"),
             extracted_items=extras.get("extracted_items", []),
+            evidence_trail=evidence_trail,
         )
 
     def record_quiz_attempt(
@@ -322,6 +333,9 @@ class ResearchModeService:
             "questions_investigated": questions,
             "documents_searched": document_names,
             "missing_questions": missing,
+            "trail_operations": [
+                f"Focused retrieval question: {item}" for item in questions
+            ],
         }
 
     def _compare_documents(
@@ -336,9 +350,13 @@ class ResearchModeService:
 
         collected = {}
         searched_ids = {document.id for document in documents}
+        trail_operations = []
         for document in documents:
             for dimension in self._COMPARISON_DIMENSIONS:
                 query = f"{dimension} described in this document"
+                trail_operations.append(
+                    f"{document.filename}: {query}"
+                )
                 for hit in self.chat.retrieve_evidence(
                     query,
                     [document.id],
@@ -384,6 +402,7 @@ class ResearchModeService:
 
         return answer, sources, {
             "documents_searched": labels,
+            "trail_operations": trail_operations,
             "research_steps": [
                 ResearchStep(
                     title="Documents searched",
@@ -426,6 +445,7 @@ class ResearchModeService:
         names = self._document_names(documents, set(request.document_ids))
         return answer, sources, {
             "documents_searched": names,
+            "trail_operations": [f"Retrieved passages using: {retrieval_query}"],
             "research_steps": [
                 ResearchStep(
                     title="Evidence retrieved",
@@ -459,6 +479,7 @@ class ResearchModeService:
         if not evidence:
             return self.chat._abstaining_answer(), {}, {
                 "study_pack": None,
+                "trail_operations": [f"Retrieved study evidence using: {retrieval_query}"],
                 "research_steps": [
                     ResearchStep(
                         title="Study material",
@@ -533,6 +554,7 @@ class ResearchModeService:
         )
         return result, sources, {
             "study_pack": pack,
+            "trail_operations": [f"Retrieved study evidence using: {retrieval_query}"],
             "research_steps": [
                 ResearchStep(
                     title="Evidence retrieved",
@@ -565,6 +587,7 @@ class ResearchModeService:
         if not context or not sources:
             return self.chat._abstaining_answer(), {}, {
                 "study_pack": None,
+                "trail_operations": [f"Retrieved extraction evidence using: {query}"],
                 "research_steps": [
                     ResearchStep(
                         title="Study material",
@@ -642,6 +665,7 @@ class ResearchModeService:
         return result, sources if result.citations else {}, {
             "extracted_items": items if result.citations else [],
             "documents_searched": names,
+            "trail_operations": [f"Retrieved extraction candidates using: {query}"],
             "research_steps": [
                 ResearchStep(
                     title="Extraction",

@@ -12,6 +12,7 @@ from evidence_ai.components.grounding import GroundingChecker
 from evidence_ai.components.layout_detection import PageLayoutDetector
 from evidence_ai.components.metadata_extraction import DocumentMetadataExtractor
 from evidence_ai.components.ocr import TesseractOCR
+from evidence_ai.components.openai_compatible import OpenAICompatibleEmbedder, OpenAICompatibleGenerator
 from evidence_ai.components.pdf_extraction import PyMuPDFExtractor
 from evidence_ai.components.preprocessing import normalize_page
 from evidence_ai.components.query_understanding import QueryUnderstandingService
@@ -54,11 +55,20 @@ def build_services(settings: Settings | None = None) -> ServiceContainer:
     database = SQLiteDatabase(settings.database_path)
     knowledge_graph = KnowledgeGraphService(database)
     knowledge_graph.index_existing_documents()
-    embedder = SentenceTransformerEmbedder(
-        settings.embedding_model,
-        settings.model_max_retries,
-        settings.model_retry_backoff_seconds,
-    )
+    if settings.embedding_provider == "openai_compatible":
+        embedder = OpenAICompatibleEmbedder(
+            settings.generation_api_key,
+            settings.embedding_model_api,
+            settings.generation_base_url,
+            settings.model_timeout_seconds,
+            settings.model_max_retries,
+        )
+    else:
+        embedder = SentenceTransformerEmbedder(
+            settings.embedding_model,
+            settings.model_max_retries,
+            settings.model_retry_backoff_seconds,
+        )
     vector_index = FaissVectorIndex()
     stored_vectors = database.list_vectors()
     if stored_vectors:
@@ -74,6 +84,7 @@ def build_services(settings: Settings | None = None) -> ServiceContainer:
         ocr_enabled=settings.ocr_enabled,
         max_pages=settings.max_pdf_pages,
         max_embedded_files=settings.max_pdf_embedded_files,
+        max_page_area_points=settings.max_pdf_page_area_points,
     )
     documents = DocumentService(
         settings=settings,
@@ -106,16 +117,27 @@ def build_services(settings: Settings | None = None) -> ServiceContainer:
         reranking_enabled=settings.retrieval_reranking_enabled,
     )
     grounding_checker = GroundingChecker(settings.grounding_minimum_overlap)
-    chat = ChatService(
-        conversations,
-        retriever,
-        ContextAssembler(),
-        LocalHuggingFaceGenerator(
+    generator = (
+        OpenAICompatibleGenerator(
+            settings.generation_api_key,
+            settings.generation_model_api,
+            settings.generation_base_url,
+            settings.model_timeout_seconds,
+            settings.model_max_retries,
+        )
+        if settings.generation_provider == "openai_compatible"
+        else LocalHuggingFaceGenerator(
             settings.generation_model,
             settings.model_timeout_seconds,
             settings.model_max_retries,
             settings.model_retry_backoff_seconds,
-        ),
+        )
+    )
+    chat = ChatService(
+        conversations,
+        retriever,
+        ContextAssembler(),
+        generator,
         CitationGenerator(),
         grounding_checker,
         settings.context_max_chars,

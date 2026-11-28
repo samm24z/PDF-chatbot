@@ -279,10 +279,39 @@ class GroundedAnswer(BaseModel):
     confidence_label: Literal["low", "medium", "high"] = "low"
     evidence_coverage: Literal["none", "partial", "complete"] = "none"
     grounding_notes: list[str] = Field(default_factory=list)
+    claims_checked: int = Field(default=0, ge=0)
+    claims_supported: int = Field(default=0, ge=0)
+    invalid_citation_count: int = Field(default=0, ge=0)
+
+
+class EvidenceTrailItem(BaseModel):
+    title: str
+    detail: str
+    source_id: str | None = None
+    document_id: str | None = None
+    filename: str | None = None
+    page_start: int | None = None
+    page_end: int | None = None
+    excerpt: str | None = None
+    score: float | None = None
+    related_source_ids: list[str] = Field(default_factory=list)
+
+
+class EvidenceTrailStage(BaseModel):
+    id: str
+    title: str
+    status: Literal["completed", "partial", "not_found"]
+    summary: str
+    items: list[EvidenceTrailItem] = Field(default_factory=list)
+
+
+class EvidenceTrail(BaseModel):
+    stages: list[EvidenceTrailStage]
 
 
 class ChatResponse(GroundedAnswer):
     conversation_id: str
+    evidence_trail: EvidenceTrail | None = None
 
 
 class ResearchStep(BaseModel):

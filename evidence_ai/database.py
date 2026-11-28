@@ -411,6 +411,15 @@ class SQLiteDatabase:
             ).fetchone()
         return _document_from_row(row) if row else None
 
+    def get_failed_document_by_sha256(self, sha256: str) -> DocumentRecord | None:
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT * FROM documents WHERE sha256 = ? AND status = ? "
+                "ORDER BY created_at DESC LIMIT 1",
+                (sha256, DocumentStatus.FAILED.value),
+            ).fetchone()
+        return _document_from_row(row) if row else None
+
     def list_documents(self) -> list[DocumentRecord]:
         with self._connection() as connection:
             rows = connection.execute(

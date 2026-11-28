@@ -104,6 +104,12 @@ div[data-testid="stMarkdownContainer"] p { line-height: 1.65; }
 .evidence-card-title { color:#e3eae5; font-size:.8rem; font-weight:600; line-height:1.35; }
 .evidence-card-meta { color:#98a59e; font-size:.68rem; margin:.28rem 0 .48rem; }
 .evidence-card-quote { color:#c1cbc4; font-size:.76rem; line-height:1.5; border-left:2px solid #75927d; padding-left:.65rem; }
+.evidence-trail-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:.8rem; margin:1rem 0 .35rem; }
+.evidence-trail-title { color:#e4ece6; font-size:1.12rem; font-weight:650; letter-spacing:-.02em; }
+.evidence-trail-note { color:#84928a; font-size:.68rem; text-align:right; }
+.evidence-trail-flow { display:flex; align-items:center; flex-wrap:wrap; gap:.28rem; padding:.75rem; margin:.35rem 0 .55rem; border:1px solid #33403a; border-radius:12px; background:linear-gradient(110deg,#17201c,#1a1d21); }
+.trail-node { display:inline-flex; align-items:center; min-height:1.7rem; padding:.3rem .52rem; border:1px solid #3c5547; border-radius:999px; background:#1c2a22; color:#c5dccb; font-size:.65rem; line-height:1.2; }
+.trail-arrow { color:#71877a; font-size:.9rem; }
 .answer-actions { color:#8d9993; font-size:.7rem; }
 .empty-state { text-align:center; padding:2.2rem 1rem; border:1px dashed #394341; border-radius:14px; background:rgba(255,255,255,.012); }
 .empty-state-title { color:#e4eae5; font-weight:600; margin-bottom:.35rem; }

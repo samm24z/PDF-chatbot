@@ -1,4 +1,5 @@
 import logging
+import secrets
 
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -36,11 +37,38 @@ logger = logging.getLogger(__name__)
 
 def create_app(services: ServiceContainer | None = None) -> FastAPI:
     service_container = services or build_services()
+    configured_token = getattr(
+        getattr(service_container, "settings", None), "api_access_token", None
+    )
+    access_token = (
+        configured_token.get_secret_value() if configured_token else None
+    )
     application = FastAPI(
         title="EVIDENCE AI API",
         version="0.1.0",
         description="Local document intelligence services.",
+        docs_url=None if access_token else "/docs",
+        redoc_url=None if access_token else "/redoc",
+        openapi_url=None if access_token else "/openapi.json",
     )
+
+    @application.middleware("http")
+    async def require_access_token(request: Request, call_next):
+        if access_token and request.url.path != "/health":
+            scheme, separator, supplied = request.headers.get(
+                "authorization", ""
+            ).partition(" ")
+            if (
+                scheme.casefold() != "bearer"
+                or not separator
+                or not secrets.compare_digest(supplied, access_token)
+            ):
+                return JSONResponse(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    headers={"WWW-Authenticate": "Bearer"},
+                    content={"detail": "Authentication required."},
+                )
+        return await call_next(request)
 
     @application.exception_handler(UploadValidationError)
     async def upload_error_handler(_request: Request, exc: UploadValidationError):
@@ -308,9 +336,13 @@ def create_app(services: ServiceContainer | None = None) -> FastAPI:
 
     @application.exception_handler(DocumentProcessingError)
     async def processing_error_handler(_request: Request, exc: DocumentProcessingError):
+        logger.error(
+            "Document processing request failed",
+            exc_info=(type(exc), exc, exc.__traceback__),
+        )
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            content={"detail": str(exc)},
+            content={"detail": "The PDF could not be processed. Check the file and retry."},
         )
 
     @application.exception_handler(StorageError)

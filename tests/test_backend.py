@@ -171,6 +171,20 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(first.id, second.id)
         self.assertEqual(len(self.database.list_documents()), 1)
 
+    def test_reupload_retries_failed_document_without_duplicate_records(self):
+        content = b"%PDF-1.7\nretry after temporary failure"
+        self.documents.extractor.error = RuntimeError("temporary extraction outage")
+        with self.assertRaises(DocumentProcessingError):
+            self.documents.ingest("retry.pdf", content, "application/pdf")
+        self.assertEqual(len(self.database.list_documents()), 1)
+
+        self.documents.extractor.error = None
+        retried = self.documents.ingest("retry.pdf", content, "application/pdf")
+
+        self.assertEqual(retried.status, DocumentStatus.READY)
+        self.assertEqual(len(self.database.list_documents()), 1)
+        self.assertEqual(len(self.database.get_pages(retried.id)), 1)
+
     def test_batch_ingestion_continues_after_a_file_fails(self):
         class SelectiveExtractor(FakeExtractor):
             def extract(self, content):

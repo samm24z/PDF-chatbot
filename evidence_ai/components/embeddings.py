@@ -28,17 +28,25 @@ class SentenceTransformerEmbedder:
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []
-        vectors = retry_transient(
-            lambda: self._load_model().encode(
-                texts,
-                convert_to_numpy=True,
-                normalize_embeddings=True,
-                show_progress_bar=False,
-            ),
-            max_retries=self.max_retries,
-            backoff_seconds=self.retry_backoff_seconds,
-        )
-        return vectors.tolist()
+        try:
+            vectors = retry_transient(
+                lambda: self._load_model().encode(
+                    texts,
+                    convert_to_numpy=True,
+                    normalize_embeddings=True,
+                    show_progress_bar=False,
+                ),
+                max_retries=self.max_retries,
+                backoff_seconds=self.retry_backoff_seconds,
+            )
+            return vectors.tolist()
+        except ComponentUnavailableError:
+            raise
+        except Exception as exc:
+            logger.exception("Local embedding inference failed")
+            raise ComponentUnavailableError(
+                "Local embedding inference failed. Check model availability and retry."
+            ) from exc
 
     def embed_query(self, text: str) -> list[float]:
         return self.embed_documents([text])[0]

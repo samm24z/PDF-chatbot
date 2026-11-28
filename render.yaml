@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: evidence-ai-api
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn evidence_ai.api.app:create_app --factory --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    numInstances: 1
+    disk:
+      name: evidence-ai-data
+      mountPath: /var/data
+      sizeGB: 10
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: EVIDENCE_AI_DATA_DIR
+        value: /var/data
+      - key: EVIDENCE_AI_GENERATION_PROVIDER
+        value: openai_compatible
+      - key: EVIDENCE_AI_EMBEDDING_PROVIDER
+        value: openai_compatible
+      - key: EVIDENCE_AI_GENERATION_MODEL_API
+        value: gpt-4.1-mini
+      - key: EVIDENCE_AI_EMBEDDING_MODEL_API
+        value: text-embedding-3-small
+      - key: EVIDENCE_AI_GENERATION_API_KEY
+        sync: false
+      - key: EVIDENCE_AI_API_ACCESS_TOKEN
+        generateValue: true
+      - key: EVIDENCE_AI_MAX_UPLOAD_SIZE_MB
+        value: 20
+      - key: EVIDENCE_AI_MODEL_TIMEOUT_SECONDS
+        value: 120
+      - key: EVIDENCE_AI_MODEL_MAX_RETRIES
+        value: 2

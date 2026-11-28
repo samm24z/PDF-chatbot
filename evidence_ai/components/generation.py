@@ -31,17 +31,25 @@ class LocalHuggingFaceGenerator:
         return self._pipeline
 
     def generate(self, prompt: str, max_new_tokens: int = 384) -> str:
-        result = retry_transient(
-            lambda: self._load_pipeline()(
-                prompt,
-                max_new_tokens=max_new_tokens,
-                do_sample=False,
-                truncation=True,
-                max_time=self.timeout_seconds,
-            ),
-            max_retries=self.max_retries,
-            backoff_seconds=self.retry_backoff_seconds,
-        )
+        try:
+            result = retry_transient(
+                lambda: self._load_pipeline()(
+                    prompt,
+                    max_new_tokens=max_new_tokens,
+                    do_sample=False,
+                    truncation=True,
+                    max_time=self.timeout_seconds,
+                ),
+                max_retries=self.max_retries,
+                backoff_seconds=self.retry_backoff_seconds,
+            )
+        except ComponentUnavailableError:
+            raise
+        except Exception as exc:
+            logger.exception("Local generation failed")
+            raise ComponentUnavailableError(
+                "Local generation failed. Check model availability and retry."
+            ) from exc
         if not result or not result[0].get("generated_text"):
             raise RuntimeError("The local language model returned an empty answer.")
         return str(result[0]["generated_text"]).strip()
