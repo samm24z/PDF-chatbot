@@ -1,0 +1,142 @@
+{
+  "name": "EVIDENCE AI Local RAG Demo",
+  "version": "1.0",
+  "cases": [
+    {
+      "id": "fact-launch-owner",
+      "question": "Which team owns launch readiness for Project Atlas?",
+      "expected_answer": "The Operations team owns launch readiness.",
+      "expected_sources": [
+        {
+          "document": "Plan v1.pdf",
+          "page": 1,
+          "supporting_evidence": [
+            "The Operations team owns launch readiness."
+          ]
+        }
+      ],
+      "difficulty": "easy",
+      "category": "fact_retrieval"
+    },
+    {
+      "id": "multi-hop-current-plan",
+      "question": "What is the current launch date for Project Atlas, and which team owns readiness?",
+      "expected_answer": "The updated plan schedules launch for 30 June 2025, and the Operations team owns launch readiness.",
+      "expected_sources": [
+        {
+          "document": "Plan updated v2.pdf",
+          "page": 1,
+          "supporting_evidence": [
+            "Project Atlas is scheduled to launch on 30 June 2025."
+          ]
+        },
+        {
+          "document": "Plan v1.pdf",
+          "page": 1,
+          "supporting_evidence": [
+            "The Operations team owns launch readiness."
+          ]
+        }
+      ],
+      "difficulty": "medium",
+      "category": "multi_hop_reasoning"
+    },
+    {
+      "id": "summarize-plan-changes",
+      "question": "Summarize the documented launch and budget changes for Project Atlas.",
+      "expected_answer": "The updated plan moves the launch from 15 June to 30 June 2025 and increases the Region A annual program budget from $10 million to $12 million.",
+      "expected_sources": [
+        {
+          "document": "Plan v1.pdf",
+          "page": 1,
+          "supporting_evidence": [
+            "15 June 2025",
+            "$10 million"
+          ]
+        },
+        {
+          "document": "Plan updated v2.pdf",
+          "page": 1,
+          "supporting_evidence": [
+            "30 June 2025",
+            "$12 million"
+          ]
+        }
+      ],
+      "difficulty": "medium",
+      "category": "summarization"
+    },
+    {
+      "id": "compare-budgets",
+      "question": "Compare the annual Region A program budgets in the two plans.",
+      "expected_answer": "Plan v1 lists $10 million, while Plan updated v2 lists $12 million.",
+      "expected_sources": [
+        {
+          "document": "Plan v1.pdf",
+          "page": 1,
+          "supporting_evidence": [
+            "annual program budget for Region A is $10 million"
+          ]
+        },
+        {
+          "document": "Plan updated v2.pdf",
+          "page": 1,
+          "supporting_evidence": [
+            "annual program budget for Region A is $12 million"
+          ]
+        }
+      ],
+      "difficulty": "easy",
+      "category": "comparison"
+    },
+    {
+      "id": "numeric-current-budget",
+      "question": "What is the updated annual program budget for Region A?",
+      "expected_answer": "The updated annual program budget for Region A is $12 million.",
+      "expected_sources": [
+        {
+          "document": "Plan updated v2.pdf",
+          "page": 1,
+          "supporting_evidence": [
+            "$12 million"
+          ]
+        }
+      ],
+      "difficulty": "easy",
+      "category": "numeric_questions"
+    },
+    {
+      "id": "insufficient-customer-impact",
+      "question": "What percentage increase in customer satisfaction is projected for Project Atlas?",
+      "expected_answer": "I could not find sufficient evidence in the uploaded documents to answer this confidently.",
+      "expected_sources": [],
+      "difficulty": "medium",
+      "category": "insufficient_evidence"
+    },
+    {
+      "id": "detect-plan-conflicts",
+      "question": "Do the two plans agree on the Project Atlas launch date and Region A budget?",
+      "expected_answer": "No. Plan v1 states 15 June 2025 and $10 million; Plan updated v2 states 30 June 2025 and $12 million.",
+      "expected_sources": [
+        {
+          "document": "Plan v1.pdf",
+          "page": 1,
+          "supporting_evidence": [
+            "15 June 2025",
+            "$10 million"
+          ]
+        },
+        {
+          "document": "Plan updated v2.pdf",
+          "page": 1,
+          "supporting_evidence": [
+            "30 June 2025",
+            "$12 million"
+          ]
+        }
+      ],
+      "difficulty": "hard",
+      "category": "contradiction_detection"
+    }
+  ]
+}
